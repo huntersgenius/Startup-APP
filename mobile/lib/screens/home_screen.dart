@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../main.dart';
@@ -132,8 +134,9 @@ class _ExamCardState extends State<_ExamCard> {
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.isPaymentRequired) {
-        // The paywall is a sales moment, not an error dialog.
-        showPacksSheet(context);
+        // The paywall is a sales moment, not an error dialog. Not awaited:
+        // the sheet outlives this handler.
+        unawaited(showPacksSheet(context));
       } else {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
       }

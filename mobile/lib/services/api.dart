@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -30,21 +31,19 @@ class ApiClient {
   ApiClient({required this.baseUrl, http.Client? httpClient})
       : _http = httpClient ?? http.Client();
 
+  /// Long enough for a slow regional connection to finish, short enough that a
+  /// dead link surfaces before the student gives up on the screen.
+  static const _requestTimeout = Duration(seconds: 25);
+
   final String baseUrl;
   final http.Client _http;
 
-  String? _token;
-  String _locale = 'uz';
-
-  set token(String? value) => _token = value;
-  String? get token => _token;
-
-  set locale(String value) => _locale = value;
-  String get locale => _locale;
+  String? token;
+  String locale = 'uz';
 
   Map<String, String> get _headers => {
-        'Accept-Language': _locale,
-        if (_token != null) 'Authorization': 'Bearer $_token',
+        'Accept-Language': locale,
+        if (token != null) 'Authorization': 'Bearer $token',
       };
 
   Future<dynamic> _send(
@@ -56,19 +55,25 @@ class ApiClient {
     final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
     final headers = {..._headers, if (body != null) 'Content-Type': 'application/json'};
 
-    late http.Response response;
+    final http.Response response;
     try {
       final payload = body == null ? null : jsonEncode(body);
-      response = switch (method) {
-        'GET' => await _http.get(uri, headers: headers),
-        'POST' => await _http.post(uri, headers: headers, body: payload),
-        'PATCH' => await _http.patch(uri, headers: headers, body: payload),
+      final pending = switch (method) {
+        'GET' => _http.get(uri, headers: headers),
+        'POST' => _http.post(uri, headers: headers, body: payload),
+        'PATCH' => _http.patch(uri, headers: headers, body: payload),
         _ => throw ArgumentError('unsupported method $method'),
-      }
-          .timeout(const Duration(seconds: 25));
+      };
+      response = await pending.timeout(_requestTimeout);
     } on SocketException {
       throw OfflineException();
     } on HttpException {
+      throw OfflineException();
+    } on TimeoutException {
+      // A stalled request is the common failure on weak regional 4G — far more
+      // common than a clean socket error. It has to land on the same offline
+      // path, or a hung upload surfaces as a crash instead of "saved, will
+      // send when you're back online".
       throw OfflineException();
     }
 
@@ -107,7 +112,7 @@ class ApiClient {
       'phone': phone,
       'code': code,
       if (displayName != null) 'display_name': displayName,
-      'locale': _locale,
+      'locale': locale,
     }) as Map<String, dynamic>;
     return (body['access_token'] as String, User.fromJson(body['user'] as Map<String, dynamic>));
   }

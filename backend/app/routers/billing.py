@@ -56,7 +56,7 @@ def create_checkout(
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "payme is not configured")
     if payload.provider == "click" and not settings.click_service_id:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "click is not configured")
-    if payload.provider == "mock" and settings.environment == "production":
+    if payload.provider == "mock" and not settings.is_development:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "mock provider is disabled in production")
 
     order = Order(
@@ -97,8 +97,8 @@ def settle_mock_order(
     Exists so the full purchase loop is exercisable in development and in
     tests. Refuses to run in production and refuses non-mock orders.
     """
-    if settings.environment == "production":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "not available in production")
+    if not settings.is_development:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "not available outside development")
 
     order = db.get(Order, order_id)
     if order is None or order.user_id != user.id:

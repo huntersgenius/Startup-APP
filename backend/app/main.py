@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .config import get_settings
+from .config import InsecureConfiguration, get_settings
 from .db import Base, SessionLocal, engine
 from .routers import admin, attempts, auth, billing, catalog
 
@@ -16,6 +16,17 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    # Refuse to boot a real deployment that still carries development
+    # defaults. Every item here is an account-takeover or free-credits path,
+    # and each is a silent one — nothing about a running server reveals that
+    # the JWT secret is the published example.
+    problems = settings.unsafe_settings()
+    if problems:
+        raise InsecureConfiguration(
+            "refusing to start with development defaults in environment "
+            f"'{settings.environment}':\n  - " + "\n  - ".join(problems)
+        )
+
     # create_all is fine for the MVP; Alembic takes over once the schema has
     # to migrate rather than be created.
     Base.metadata.create_all(bind=engine)
@@ -43,7 +54,7 @@ app = FastAPI(
 # relevant for the admin console and any future web client.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"] if settings.environment != "production" else [],
+    allow_origins=["*"] if settings.is_development else [],
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],

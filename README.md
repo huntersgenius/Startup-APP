@@ -29,7 +29,7 @@ python3 -m venv .venv && .venv/bin/pip install -r backend/requirements-dev.txt
 cd backend && ../.venv/bin/python -m uvicorn app.main:app --reload --port 8000
 ```
 
-The database is created and seeded on first boot (3 subjects, 14 topics, 61 questions,
+The database is created and seeded on first boot (3 subjects, 11 topics, 61 questions,
 2 exam blueprints, 3 packs). Then:
 
 - **API docs** — http://localhost:8000/docs
@@ -37,7 +37,7 @@ The database is created and seeded on first boot (3 subjects, 14 topics, 61 ques
 - **Health** — http://localhost:8000/health
 
 ```bash
-# Tests — 78 of them, no network or external services required
+# Tests — 96 of them, no network or external services required
 cd backend && ../.venv/bin/python -m pytest -q
 ```
 
@@ -47,8 +47,9 @@ cd mobile && flutter pub get
 flutter run --dart-define=TAYYOR_API=http://10.0.2.2:8000   # Android emulator → host
 ```
 
-Outside production the OTP is echoed in the `request-otp` response and shown in the login
-screen, so the whole loop is exercisable without an SMS gateway contract.
+Set `TAYYOR_OTP_DEBUG_ECHO=true` in development and the OTP is echoed in the `request-otp`
+response and shown in the login screen, so the whole loop is exercisable without an SMS gateway
+contract. It is off by default and the app refuses to start with it enabled outside development.
 
 ## The core loop
 
@@ -139,17 +140,43 @@ B2B2C second channel.
 
 ## Test coverage
 
-78 tests, all passing, covering: OTP issue/verify/replay/expiry, credit grants and the ledger,
-blueprint conformance to the published DTM format, block coverage in generated papers, the answer
-key never shipping to the client, correct/incorrect/blank grading, breakdown reconciliation,
-idempotent resubmission, late submission, cross-user isolation, option-belongs-to-question
-validation, the paywall, repeat papers avoiding recently-seen questions, both payment providers
-end-to-end including retries and refunds, bilingual output, cross-script search, and the admin
-console.
+**96 backend tests + 20 Flutter tests, all passing.**
 
+```bash
+cd backend && ../.venv/bin/python -m pytest -q   # 96 passed
+cd mobile  && flutter analyze && flutter test    # No issues found! / All tests passed!
 ```
-78 passed in 4.25s
-```
+
+Backend covers: OTP issue/verify/replay/expiry, credit grants and the ledger, blueprint
+conformance to the published DTM format, block coverage in generated papers, the answer key never
+shipping to the client, correct/incorrect/blank grading, breakdown reconciliation, idempotent
+resubmission, late submission, cross-user isolation, option-belongs-to-question validation, the
+paywall, repeat papers avoiding recently-seen questions, both payment providers end-to-end
+including retries and refunds, bilingual output, cross-script search, and the admin console.
+
+Flutter covers the offline contract specifically: a paper surviving a cold start intact, answers
+persisting across a restart, the submission key staying stable for a paper (and rotating for a new
+one), the pending-upload flag, and every network failure mode — dropped socket, **stalled
+connection**, 402, 409 — mapping to the two cases the UI handles. Plus UTF-8 decoding, because
+every string in this app is Uzbek Latin or Cyrillic.
+
+## Security
+
+A security review of this branch found three issues, all fixed with regression tests in
+`backend/tests/test_security.py`:
+
+1. **Click callback signature bypass (high).** `_expected_sign` builds an MD5 over
+   `click_secret_key`, which defaults to empty. Unlike Payme's `check_auth`, the Click handler had
+   no configuration guard — so with the secret unset, every signature input is attacker-supplied
+   and a forged callback could grant paid credits for free. `handle()` now fails closed.
+2. **Insecure defaults with no startup guard (high).** The OTP echo now defaults to **off** rather
+   than on, and the app **refuses to boot** if it finds the shipped `jwt_secret`/`admin_token`, or
+   the OTP echo enabled, outside development. `is_development` is an allow-list
+   (`local`/`test`/`dev`/`development`), so `ENVIRONMENT=prod` fails closed instead of silently
+   passing a `!= "production"` check.
+3. **Callbacks not bound to their provider (medium).** Both handlers resolved orders by id alone,
+   so a Click callback could settle a Payme (or dev `mock`) order. Both now verify
+   `order.provider`, returning the same not-found error so nothing leaks.
 
 ## Explicitly deferred to v2
 
@@ -169,6 +196,8 @@ console.
 - **Alembic migrations.** Schema is created with `create_all`; the Alembic dependency is in place
   for when the schema needs to migrate rather than be created.
 - **iOS.** Android-first is the correct order for this market.
+- **Widget-level UI tests.** The Flutter suite covers the offline contract and the API client;
+  the screens themselves are analyzer-clean but not yet driven by widget tests.
 - Video lessons, live tutoring, social/leaderboards — the things every other edtech leads with, and
   none of which answer "am I ready?"
 
@@ -179,8 +208,9 @@ All settings are `TAYYOR_`-prefixed environment variables (see `backend/app/conf
 | Variable | Default | Notes |
 |---|---|---|
 | `TAYYOR_DATABASE_URL` | `sqlite:///./tayyor.db` | Use `postgresql+psycopg://…` in deployment |
-| `TAYYOR_ENVIRONMENT` | `local` | `production` disables OTP echo and the mock payment provider |
+| `TAYYOR_ENVIRONMENT` | `local` | Allow-list: `local`/`test`/`dev`/`development`. Anything else is a deployment and enforces the startup guard |
 | `TAYYOR_JWT_SECRET` | dev value | **Must** be set in deployment |
 | `TAYYOR_ADMIN_TOKEN` | `dev-admin-token` | **Must** be set in deployment |
+| `TAYYOR_OTP_DEBUG_ECHO` | `false` | Echoes live OTPs in the API response. Development only |
 | `TAYYOR_PAYME_MERCHANT_ID` / `TAYYOR_PAYME_KEY` | empty | Checkout 503s until set |
 | `TAYYOR_CLICK_SERVICE_ID` / `TAYYOR_CLICK_MERCHANT_ID` / `TAYYOR_CLICK_SECRET_KEY` | empty | Same |

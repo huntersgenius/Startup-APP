@@ -83,6 +83,13 @@ def _verify(form: dict, action: int) -> dict | None:
 
 
 def handle(db: Session, form: dict) -> dict:
+    # Fail closed when Click is not configured. Without this the signature
+    # below would be an MD5 over an empty secret — every input to which is
+    # attacker-supplied — so anyone could forge a valid callback and credit
+    # themselves. Payme's check_auth does the equivalent.
+    if not settings.click_secret_key:
+        return _error(ERR_SIGN_CHECK_FAILED, "signature check failed")
+
     try:
         action = int(form.get("action"))
     except (TypeError, ValueError):
@@ -101,7 +108,11 @@ def handle(db: Session, form: dict) -> dict:
         return _error(ERR_USER_NOT_FOUND, "order not found")
 
     order = db.get(Order, order_id)
-    if order is None:
+    # An order must be settled by the rail it was created for. Without this a
+    # Click callback could settle a Payme (or dev `mock`) order, defeating
+    # per-provider reconciliation. Reuse the not-found error so the response
+    # leaks nothing about which orders exist.
+    if order is None or order.provider != "click":
         return _error(ERR_USER_NOT_FOUND, "order not found")
 
     try:

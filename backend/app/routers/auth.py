@@ -65,7 +65,7 @@ def request_otp(payload: schemas.OtpRequest, db: Session = Depends(get_db)):
     return schemas.OtpRequestOut(
         phone=phone,
         expires_in=settings.otp_ttl_seconds,
-        debug_code=code if settings.otp_debug_echo and settings.environment != "production" else None,
+        debug_code=code if settings.otp_debug_echo and settings.is_development else None,
     )
 
 

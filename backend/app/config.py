@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import ClassVar
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -20,10 +21,14 @@ class Settings(BaseSettings):
 
     # OTP delivery. In local/dev the code is returned in the API response and
     # logged instead of being sent over SMS.
+    #
+    # otp_debug_echo defaults to False: echoing a live OTP back to whoever
+    # asked for it hands over any account by phone number alone, so it has to
+    # be switched on deliberately rather than switched off deliberately.
     otp_ttl_seconds: int = 300
     otp_max_attempts: int = 5
     otp_length: int = 6
-    otp_debug_echo: bool = True
+    otp_debug_echo: bool = False
 
     # Every user gets this many free mocks so they can experience the core
     # loop before hitting the paywall.
@@ -45,6 +50,44 @@ class Settings(BaseSettings):
     @property
     def is_sqlite(self) -> bool:
         return self.database_url.startswith("sqlite")
+
+    # Values that are fine on a laptop and dangerous anywhere else.
+    # ClassVar so pydantic treats these as constants rather than settings.
+    DEV_JWT_SECRET: ClassVar[str] = "dev-insecure-secret-change-me"
+    DEV_ADMIN_TOKEN: ClassVar[str] = "dev-admin-token"
+    # Anything not on this list is treated as a real deployment. Deliberately
+    # an allow-list: a typo like ENVIRONMENT=prod must fail closed, not sail
+    # through because it merely isn't the string "production".
+    DEV_ENVIRONMENTS: ClassVar[frozenset[str]] = frozenset(
+        {"local", "test", "dev", "development"}
+    )
+
+    @property
+    def is_development(self) -> bool:
+        return self.environment.strip().lower() in self.DEV_ENVIRONMENTS
+
+    def unsafe_settings(self) -> list[str]:
+        """Settings that must not survive into a real deployment."""
+        if self.is_development:
+            return []
+        problems = []
+        if self.jwt_secret == self.DEV_JWT_SECRET:
+            problems.append(
+                "TAYYOR_JWT_SECRET is still the shipped default — anyone can forge a "
+                "token for any user"
+            )
+        if self.admin_token == self.DEV_ADMIN_TOKEN:
+            problems.append("TAYYOR_ADMIN_TOKEN is still the shipped default")
+        if self.otp_debug_echo:
+            problems.append(
+                "TAYYOR_OTP_DEBUG_ECHO returns live OTP codes in the API response — "
+                "this hands over any account by phone number alone"
+            )
+        return problems
+
+
+class InsecureConfiguration(RuntimeError):
+    pass
 
 
 @lru_cache

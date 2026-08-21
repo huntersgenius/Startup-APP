@@ -12,6 +12,9 @@ sys.path.insert(0, str(ROOT))
 # Configure before any app module reads settings.
 os.environ.setdefault("TAYYOR_DATABASE_URL", "sqlite:///./test_tayyor.db")
 os.environ.setdefault("TAYYOR_ENVIRONMENT", "test")
+# Opt in explicitly: the echo is off by default so it can never be inherited
+# into a deployment by accident.
+os.environ.setdefault("TAYYOR_OTP_DEBUG_ECHO", "true")
 os.environ.setdefault("TAYYOR_PAYME_KEY", "test-payme-key")
 os.environ.setdefault("TAYYOR_PAYME_MERCHANT_ID", "test-merchant")
 os.environ.setdefault("TAYYOR_CLICK_SECRET_KEY", "test-click-secret")

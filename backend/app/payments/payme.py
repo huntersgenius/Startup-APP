@@ -95,7 +95,10 @@ def _resolve_order(db: Session, params: dict) -> Order:
         raise PaymeError(ERR_ORDER_NOT_FOUND, "order_id must be numeric", data="order_id") from exc
 
     order = db.get(Order, order_id)
-    if order is None:
+    # An order must be settled by the rail it was created for; see the matching
+    # check in click.handle. Same error either way so the response does not
+    # reveal which orders exist.
+    if order is None or order.provider != "payme":
         raise PaymeError(ERR_ORDER_NOT_FOUND, "order not found", data="order_id")
     return order
 

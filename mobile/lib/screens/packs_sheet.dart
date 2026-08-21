@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../main.dart';
@@ -53,7 +55,7 @@ class _PacksSheetState extends State<_PacksSheet> {
       // Payme and Click both hand off to a hosted checkout page; the credits
       // land when their callback confirms settlement, not when we return here.
       Navigator.pop(context);
-      showDialog<void>(
+      unawaited(showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(provider == 'payme' ? 'Payme' : 'Click'),
@@ -65,7 +67,7 @@ class _PacksSheetState extends State<_PacksSheet> {
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('Yopish')),
           ],
         ),
-      );
+      ));
     } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
