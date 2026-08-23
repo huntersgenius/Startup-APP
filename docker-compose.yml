@@ -1,0 +1,42 @@
+# Local Postgres-backed stack — the shape a real deployment takes, so that
+# "works on SQLite" never becomes "breaks on Postgres" at the worst moment.
+#
+#   docker compose up --build
+#   open http://localhost:8000/docs
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tayyor
+      POSTGRES_PASSWORD: tayyor
+      POSTGRES_DB: tayyor
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tayyor -d tayyor"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TAYYOR_ENVIRONMENT: local
+      TAYYOR_DATABASE_URL: postgresql+psycopg://tayyor:tayyor@db:5432/tayyor
+      # Development values. In a real deployment these come from the host's
+      # secret store and the app refuses to boot without them.
+      TAYYOR_JWT_SECRET: dev-insecure-secret-change-me
+      TAYYOR_ADMIN_TOKEN: dev-admin-token
+      TAYYOR_OTP_DEBUG_ECHO: "true"
+      # The API sits behind compose's network here, not a real proxy.
+      TAYYOR_TRUST_FORWARDED_FOR: "false"
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:

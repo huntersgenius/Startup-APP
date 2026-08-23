@@ -1,0 +1,26 @@
+name: tayyor
+description: Mock-exam readiness for Uzbekistan's Milliy sertifikat and DTM entrance exams.
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.2
+  # Offline tolerance rests on these two: the paper and any pending submission
+  # are written to disk the moment they exist, so losing signal (or the app
+  # being killed) never loses a student's work.
+  shared_preferences: ^2.3.3
+  connectivity_plus: ^6.1.0
+  intl: ^0.19.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

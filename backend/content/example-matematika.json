@@ -1,0 +1,47 @@
+{
+  "subject": "matematika",
+  "questions": [
+    {
+      "topic": "algebra",
+      "difficulty": 2,
+      "stem_uz": "4x − 9 = 19 tenglamaning ildizi nechaga teng?",
+      "stem_ru": "Чему равен корень уравнения 4x − 9 = 19?",
+      "explanation_uz": "4x = 28, demak x = 7.",
+      "explanation_ru": "4x = 28, значит x = 7.",
+      "options": [
+        { "uz": "5", "ru": null, "correct": false },
+        { "uz": "7", "ru": null, "correct": true },
+        { "uz": "9", "ru": null, "correct": false },
+        { "uz": "28", "ru": null, "correct": false }
+      ]
+    },
+    {
+      "topic": "geometriya",
+      "difficulty": 3,
+      "stem_uz": "Tomonlari 6 va 8 boʻlgan toʻgʻri toʻrtburchak diagonali nechaga teng?",
+      "stem_ru": "Чему равна диагональ прямоугольника со сторонами 6 и 8?",
+      "explanation_uz": "Pifagor teoremasi: √(36 + 64) = 10.",
+      "explanation_ru": "Теорема Пифагора: √(36 + 64) = 10.",
+      "options": [
+        { "uz": "10", "ru": null, "correct": true },
+        { "uz": "12", "ru": null, "correct": false },
+        { "uz": "14", "ru": null, "correct": false },
+        { "uz": "48", "ru": null, "correct": false }
+      ]
+    },
+    {
+      "topic": "ehtimollik",
+      "difficulty": 2,
+      "stem_uz": "Ikkita kubik tashlanganda yigʻindi 12 boʻlish ehtimoli qancha?",
+      "stem_ru": "Какова вероятность того, что сумма на двух кубиках равна 12?",
+      "explanation_uz": "Faqat (6;6) — 36 tadan 1 ta hol, yaʼni 1/36.",
+      "explanation_ru": "Только (6;6) — 1 исход из 36, то есть 1/36.",
+      "options": [
+        { "uz": "1/6", "ru": null, "correct": false },
+        { "uz": "1/12", "ru": null, "correct": false },
+        { "uz": "1/36", "ru": null, "correct": true },
+        { "uz": "1/18", "ru": null, "correct": false }
+      ]
+    }
+  ]
+}

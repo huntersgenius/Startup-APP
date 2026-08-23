@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+# A second push to the same branch makes the first run irrelevant.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run tests
+        env:
+          TAYYOR_ENVIRONMENT: test
+          # The OTP echo is off by default; tests opt in explicitly.
+          TAYYOR_OTP_DEBUG_ECHO: "true"
+        run: pytest -q
+
+      - name: Verify the app refuses to boot with development defaults
+        # The startup guard is the last line of defence against shipping the
+        # published JWT secret, so prove it fires rather than trusting it.
+        env:
+          TAYYOR_ENVIRONMENT: production
+        run: |
+          python - <<'PY'
+          from fastapi.testclient import TestClient
+          from app.config import InsecureConfiguration
+          from app.main import app
+          try:
+              with TestClient(app):
+                  raise SystemExit("FAIL: booted with development defaults")
+          except InsecureConfiguration as exc:
+              print("guard fired as expected:\n%s" % exc)
+          PY
+
+  mobile:
+    name: Mobile (analyze + test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        # Warnings and lints are failures here: the analyzer is the only thing
+        # standing between a broken client and a release, since there is no
+        # device in CI.
+        run: flutter analyze --fatal-infos --fatal-warnings
+
+      - name: Test
+        run: flutter test

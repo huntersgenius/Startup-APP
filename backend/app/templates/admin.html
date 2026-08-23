@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tayyor — operator console</title>
+  <style>
+    :root {
+      --bg: #f6f7f9; --card: #fff; --ink: #16181d; --muted: #6b7280;
+      --line: #e3e6ea; --ok: #0f7b3f; --warn: #a15c00; --bad: #b3261e; --accent: #1c4ed8;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #121417; --card: #1a1d21; --ink: #e8eaed; --muted: #9aa0a6;
+        --line: #2b2f35; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --accent: #7ea2ff;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px; background: var(--bg); color: var(--ink);
+      font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 28px 0 10px; }
+    .sub { color: var(--muted); margin: 0 0 20px; }
+    .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+    .kpi { font-size: 24px; font-weight: 650; }
+    .kpi-label { color: var(--muted); font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; background: var(--card);
+            border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+    .scroll { overflow-x: auto; }
+    th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    tr:last-child td { border-bottom: none; }
+    .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+    .note { color: var(--muted); font-size: 12px; white-space: normal; max-width: 640px; }
+    .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; min-width: 80px; }
+    .bar > i { display: block; height: 100%; background: var(--accent); }
+  </style>
+</head>
+<body>
+  <h1>Tayyor — operator console</h1>
+  <p class="sub">Mock-exam readiness platform · Milliy sertifikat &amp; DTM</p>
+
+  <div class="grid">
+    <div class="card"><div class="kpi">{{ stats.users }}</div><div class="kpi-label">Users</div></div>
+    <div class="card"><div class="kpi">{{ stats.questions }}</div><div class="kpi-label">Active questions</div></div>
+    <div class="card"><div class="kpi">{{ stats.attempts_submitted }}<span style="font-size:14px;color:var(--muted)">/{{ stats.attempts_total }}</span></div><div class="kpi-label">Submitted / started</div></div>
+    <div class="card"><div class="kpi">{{ "%.1f"|format(stats.avg_percent|float) if stats.avg_percent else "—" }}%</div><div class="kpi-label">Mean score</div></div>
+    <div class="card"><div class="kpi">{{ stats.orders_paid }}</div><div class="kpi-label">Paid orders</div></div>
+    <div class="card"><div class="kpi">{{ "{:,}".format(stats.revenue_uzs).replace(",", " ") }}</div><div class="kpi-label">Revenue (soʻm)</div></div>
+  </div>
+
+  <h2>Readiness verdicts</h2>
+  <div class="grid">
+    {% for verdict, count in stats.verdicts.items() %}
+      <div class="card">
+        <div class="kpi {{ 'ok' if verdict == 'ready' else 'warn' if verdict == 'borderline' else 'bad' }}">{{ count }}</div>
+        <div class="kpi-label">{{ verdict }}</div>
+      </div>
+    {% else %}
+      <div class="card"><div class="kpi-label">No submitted attempts yet.</div></div>
+    {% endfor %}
+  </div>
+
+  <h2>Blueprint health</h2>
+  <div class="scroll">
+    <table>
+      <tr><th>Blueprint</th><th>Servable</th><th>Blocks</th><th>Max</th><th>Pass</th><th>Spec provenance</th></tr>
+      {% for bp in blueprints %}
+        <tr>
+          <td><strong>{{ bp.title }}</strong><br><span class="kpi-label">{{ bp.code }}</span></td>
+          <td>
+            {% if bp.servable %}<span class="pill ok">yes</span>
+            {% else %}<span class="pill bad">bank too thin</span>{% endif %}
+          </td>
+          <td>
+            {% for b in bp.blocks %}
+              <div class="{{ 'ok' if b.ok else 'bad' }}">{{ b.subject }}: {{ b.available }}/{{ b.needed }}</div>
+            {% endfor %}
+          </td>
+          <td>{{ bp.max_points }}</td>
+          <td>{{ bp.pass_points }}</td>
+          <td class="note">{{ bp.spec_note }}</td>
+        </tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  <h2>Question bank coverage</h2>
+  <div class="scroll">
+    <table>
+      <tr><th>Subject</th><th>Total</th><th>By topic</th></tr>
+      {% for s in coverage %}
+        <tr>
+          <td><strong>{{ s.name }}</strong></td>
+          <td>{{ s.total }}</td>
+          <td>
+            {% for t in s.topics %}
+              <div style="display:flex;gap:8px;align-items:center;margin:2px 0">
+                <span style="min-width:220px;white-space:normal">{{ t.name }}</span>
+                <span class="bar"><i style="width: {{ (t.count / (s.total or 1) * 100)|round(0, 'floor') }}%"></i></span>
+                <span class="kpi-label">{{ t.count }}</span>
+              </div>
+            {% endfor %}
+          </td>
+        </tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  <h2>Recent attempts</h2>
+  <div class="scroll">
+    <table>
+      <tr><th>#</th><th>User</th><th>Blueprint</th><th>Status</th><th>Score</th><th>Predicted</th><th>Verdict</th><th>Started</th></tr>
+      {% for a in attempts %}
+        <tr>
+          <td>{{ a.id }}</td>
+          <td>{{ a.user.phone }}</td>
+          <td>{{ a.template.code }}</td>
+          <td>{{ a.status }}</td>
+          <td>{{ a.raw_points if a.raw_points is not none else "—" }} / {{ a.max_points }}</td>
+          <td>{{ a.predicted_points if a.predicted_points is not none else "—" }}</td>
+          <td class="{{ 'ok' if a.verdict == 'ready' else 'warn' if a.verdict == 'borderline' else 'bad' if a.verdict else '' }}">
+            {{ a.verdict or "—" }}
+          </td>
+          <td>{{ a.started_at.strftime("%Y-%m-%d %H:%M") }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="8" class="kpi-label">No attempts yet.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</body>
+</html>
