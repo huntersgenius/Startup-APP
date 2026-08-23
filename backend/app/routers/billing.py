@@ -140,8 +140,10 @@ async def payme_callback(
 
     body = await _safe_json(request)
     if not isinstance(body, dict):
+        # -32700, not -32300: the spec reserves -32300 for "request method is
+        # not POST" and uses -32700 for a body that will not parse.
         return payme_provider.PaymeError(
-            payme_provider.ERR_TRANSPORT, "malformed JSON-RPC body"
+            payme_provider.ERR_PARSE, "malformed JSON-RPC body"
         ).as_response(None)
 
     return payme_provider.dispatch(db, body)

@@ -324,6 +324,8 @@ def _result_out(
         predicted_points=float(result.predicted_points),
         verdict=result.verdict.value,
         verdict_message=pick(locale, verdict_uz, verdict_ru),
+        certificate_level=result.certificate_level,
+        predicted_certificate_level=result.predicted_certificate_level,
         by_subject=_breakdown_out(result.by_subject, locale),
         by_topic=_breakdown_out(result.by_topic, locale),
         weakest_topics=_breakdown_out(result.weakest_topics, locale),

@@ -26,3 +26,6 @@ mobile/pubspec.lock
 .idea/
 .vscode/
 .DS_Store
+
+# Alembic/local artifacts
+backend/migration_test.db

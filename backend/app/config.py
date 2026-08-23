@@ -36,6 +36,19 @@ class Settings(BaseSettings):
 
     admin_token: str = "dev-admin-token"
 
+    # --- OTP abuse limits (see app/ratelimit.py) ---
+    # Generous on purpose: Uzbek mobile networks are heavily CGNAT'd, so one IP
+    # can legitimately front many real users. This is a ceiling on SMS-pumping
+    # cost, not a per-user quota.
+    otp_requests_per_ip: int = 20
+    otp_requests_window_seconds: int = 3600
+    otp_verifications_per_ip: int = 60
+    otp_verifications_window_seconds: int = 3600
+    # Only enable behind a proxy that actually sets X-Forwarded-For. Trusting
+    # it otherwise lets any caller forge a fresh identity per request and
+    # bypass the limiter entirely.
+    trust_forwarded_for: bool = False
+
     # --- Payme Merchant API ---
     payme_merchant_id: str = ""
     payme_key: str = ""  # the "Paycom" password used for Basic auth

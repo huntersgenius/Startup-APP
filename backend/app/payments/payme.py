@@ -32,16 +32,29 @@ STATE_PERFORMED = 2
 STATE_CANCELLED_BEFORE_PERFORM = -1
 STATE_CANCELLED_AFTER_PERFORM = -2
 
-# Payme error codes.
-ERR_TRANSPORT = -32300
-ERR_AUTH = -32504
+# Payme error codes, per developer.help.paycom.uz/metody-merchant-api/oshibki-errors/
+#
+# The per-method allow-list from that page is narrower than it looks, and the
+# merchant cabinet's acceptance suite checks it:
+#   CheckPerformTransaction  -31001, -31050..-31099
+#   CreateTransaction        -31001, -31008, -31050..-31099
+#   PerformTransaction       -31003, -31008, -31050..-31099
+#   CancelTransaction        -31003, -31007
+#   CheckTransaction         -31003
+ERR_NOT_POST = -32300  # request method is not POST
+ERR_PARSE = -32700  # JSON could not be parsed
+ERR_INVALID_PARAMS = -32600  # missing field or wrong type in the RPC envelope
 ERR_METHOD_NOT_FOUND = -32601
-ERR_INVALID_PARAMS = -32600
+ERR_INTERNAL = -32400  # database/filesystem failure on our side
+ERR_AUTH = -32504
 ERR_WRONG_AMOUNT = -31001
 ERR_TXN_NOT_FOUND = -31003
-ERR_CANNOT_PERFORM = -31008
-ERR_CANNOT_CANCEL = -31007
+ERR_CANNOT_CANCEL = -31007  # goods/services already delivered
+ERR_CANNOT_PERFORM = -31008  # transaction state forbids the operation
+# -31050..-31099 is the "bad customer input" range; the `data` field must name
+# the offending subfield of `account`.
 ERR_ORDER_NOT_FOUND = -31050
+ERR_ORDER_NOT_PAYABLE = -31051
 
 # How long a created-but-unperformed transaction stays valid, per Payme's spec.
 TXN_TIMEOUT_MS = 12 * 60 * 60 * 1000
@@ -130,7 +143,12 @@ def check_perform_transaction(db: Session, params: dict) -> dict:
     order = _resolve_order(db, params)
     _check_amount(order, params)
     if order.state != OrderState.PENDING.value:
-        raise PaymeError(ERR_CANNOT_PERFORM, f"order is already {order.state}")
+        # Not -31008: the spec's method table restricts CheckPerformTransaction
+        # to -31001 and the -31050..-31099 account range, and `data` has to name
+        # the offending account subfield.
+        raise PaymeError(
+            ERR_ORDER_NOT_PAYABLE, f"order is already {order.state}", data="order_id"
+        )
     return {"allow": True}
 
 

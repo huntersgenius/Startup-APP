@@ -143,7 +143,11 @@ class AnswerOption(Base):
 
 class ExamKind(str, enum.Enum):
     MILLIY_SERTIFIKAT = "milliy_sertifikat"
+    # The 33-point mandatory block on its own — a partial paper.
     DTM_MANDATORY = "dtm_mandatory"
+    # The whole 189-point entrance test, mandatory block plus both specialty
+    # blocks.
+    DTM_FULL = "dtm_full"
 
 
 class ExamTemplate(Base, TimestampMixin):

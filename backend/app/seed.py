@@ -14,6 +14,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import thresholds as th
 from .i18n import fold
 from .models import (
     AnswerOption,
@@ -356,40 +357,79 @@ QUESTIONS: dict[str, list[tuple]] = {
     ],
 }
 
-# (code, kind, title_uz, title_ru, duration_seconds, pass_points, spec_note,
-#  [(subject_code, question_count, points_per_question)])
+# (code, kind, title_uz, title_ru, duration_seconds, pass_points, is_active,
+#  spec_note, [(subject_code, question_count, points_per_question)])
+#
+# Every figure below traces to app/thresholds.py, which cites its sources.
 TEMPLATES: list[tuple] = [
-    (
-        "dtm_majburiy",
-        ExamKind.DTM_MANDATORY.value,
-        "DTM — majburiy blok (Ona tili, Matematika, Oʻzbekiston tarixi)",
-        "ДТМ — обязательный блок (родной язык, математика, история Узбекистана)",
-        45 * 60,
-        23.10,
-        (
-            "Blueprint CONFIRMED against the published 2026/27 DTM format: three "
-            "mandatory subjects, 10 questions each, 1.1 points per question, 33 points "
-            "total. The 23.10 pass mark is an internal calibration target (70%), NOT an "
-            "official threshold — DTM publishes per-university cutoffs after each cycle. "
-            "Re-calibrate from real cutoffs before relying on the verdict."
-        ),
-        [("ona_tili", 10, 1.10), ("matematika", 10, 1.10), ("tarix", 10, 1.10)],
-    ),
     (
         "milliy_matematika",
         ExamKind.MILLIY_SERTIFIKAT.value,
         "Milliy sertifikat — Matematika",
         "Национальный сертификат — Математика",
         90 * 60,
-        18.00,
+        float(th.CERTIFICATE_MIN_AWARDED),  # 46.0
+        True,
         (
-            "CONFIRMED: the National Certificate is a paid single-subject exam run in "
-            "several cycles per year (registration via my.uzbmb.uz), fee 556,200 UZS. "
-            "PLACEHOLDER: the 30-question / 1.0-point structure and the 60% (18.0) pass "
-            "mark are our own blueprint pending confirmation against the official "
-            "subject specification. Structure is data — edit the rows, not the code."
+            "OFFICIAL: the National Certificate is scored out of 100. Below 46.0 no "
+            "certificate is issued at all and the 556,200 UZS fee is lost, so 46.0 is "
+            "the pass mark. Levels: A+ 70+, A 65–69.9, B+ 60–64.9, B 55–59.9, "
+            "C+ 50–54.9, C 46–49.9; an A or better awards maximum DTM points for the "
+            "subject. See app/thresholds.py source [3]. "
+            "DERIVED: the 25-question × 4.0-point split is ours — it reproduces the "
+            "official 100-point scale exactly, but UzBMB does not publish a per-subject "
+            "item count. Structure is data: edit the rows, not the code."
         ),
-        [("matematika", 30, 1.00)],
+        [("matematika", 25, 4.00)],
+    ),
+    (
+        "dtm_majburiy",
+        ExamKind.DTM_MANDATORY.value,
+        "DTM — majburiy blok (Ona tili, Matematika, Oʻzbekiston tarixi)",
+        "ДТМ — обязательный блок (родной язык, математика, история Узбекистана)",
+        45 * 60,
+        float(th.mandatory_block_share(th.DTM_GRANT_THRESHOLD)),  # 11.87
+        True,
+        (
+            "OFFICIAL structure: 3 mandatory subjects × 10 questions × 1.1 points = 33 "
+            "points, part of the 189-point DTM paper. "
+            "DERIVED pass mark: DTM publishes thresholds for the FULL 189-point exam "
+            "only (grant 68.0, contract 56.7) — there is no official pass mark for the "
+            "mandatory block alone. 11.87 is the block's pro-rata share of the 68.0 "
+            "grant threshold (33 × 68.0/189), i.e. what a candidate scoring evenly "
+            "across the whole exam needs here. Treat the verdict as a partial "
+            "indicator: this block is only 17% of the paper, and the specialty blocks "
+            "carry the other 156 points. See app/thresholds.py sources [1], [2]."
+        ),
+        [("ona_tili", 10, 1.10), ("matematika", 10, 1.10), ("tarix", 10, 1.10)],
+    ),
+    (
+        "dtm_toliq",
+        ExamKind.DTM_FULL.value,
+        "DTM — toʻliq test (189 ball)",
+        "ДТМ — полный тест (189 баллов)",
+        180 * 60,
+        float(th.DTM_GRANT_THRESHOLD),  # 68.0
+        # Inactive: the question bank cannot fill the two 30-question specialty
+        # blocks yet. Kept seeded rather than omitted so the operator console
+        # reports it as blocked on content instead of it being invisible work.
+        False,
+        (
+            "OFFICIAL and fully specified: 90 questions / 189 points / 180 minutes — "
+            "3 mandatory × 10 × 1.1 (33) + specialty 1 × 30 × 3.1 (93) + specialty 2 × "
+            "30 × 2.1 (63). Pass mark 68.0 is the published state-grant threshold; "
+            "contract admission is 56.7. See app/thresholds.py sources [1], [2]. "
+            "INACTIVE: needs 30 questions in each specialty subject; the bank is short. "
+            "The specialty pairing below is illustrative — real pairings vary by "
+            "direction and are chosen by the applicant."
+        ),
+        [
+            ("ona_tili", 10, 1.10),
+            ("matematika", 10, 1.10),
+            ("tarix", 10, 1.10),
+            ("matematika", 30, 3.10),
+            ("tarix", 30, 2.10),
+        ],
     ),
 ]
 
@@ -478,7 +518,7 @@ def seed(db: Session, *, force: bool = False) -> dict[str, int]:
             counts["questions"] += 1
     db.commit()
 
-    for code, kind, title_uz, title_ru, duration, pass_points, note, blocks in TEMPLATES:
+    for code, kind, title_uz, title_ru, duration, pass_points, active, note, blocks in TEMPLATES:
         template = db.scalars(select(ExamTemplate).where(ExamTemplate.code == code)).first()
         if template is not None:
             continue
@@ -489,6 +529,7 @@ def seed(db: Session, *, force: bool = False) -> dict[str, int]:
             title_ru=title_ru,
             duration_seconds=duration,
             pass_points=pass_points,
+            is_active=active,
             spec_note=note,
         )
         db.add(template)

@@ -186,6 +186,10 @@ class AttemptResultOut(BaseModel):
     predicted_points: float
     verdict: str
     verdict_message: str
+    # Milliy Sertifikat only; null for DTM papers and for a score below 46.0,
+    # where no certificate is awarded at all.
+    certificate_level: str | None = None
+    predicted_certificate_level: str | None = None
     by_subject: list[BreakdownOut]
     by_topic: list[BreakdownOut]
     weakest_topics: list[BreakdownOut]

@@ -13,11 +13,13 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from . import thresholds as th
 from .models import (
     Attempt,
     AttemptItem,
     AttemptStatus,
     ExamBlock,
+    ExamKind,
     ExamTemplate,
     Question,
     Topic,
@@ -186,6 +188,12 @@ class GradeResult:
     predicted_points: Decimal
     verdict: Verdict
     pass_points: Decimal
+    # Milliy Sertifikat only: the official level this score earns (A+ … C), or
+    # None when the score is below 46.0 and no certificate is issued. This is
+    # what candidates actually care about — an A or better awards maximum DTM
+    # points for the subject.
+    certificate_level: str | None = None
+    predicted_certificate_level: str | None = None
     by_subject: list[BreakdownRow] = field(default_factory=list)
     by_topic: list[BreakdownRow] = field(default_factory=list)
 
@@ -294,6 +302,9 @@ def summarize_attempt(attempt: Attempt) -> GradeResult:
         else decide_verdict(predicted, pass_points, max_points)
     )
 
+    # Certificate levels are defined on the official 100-point scale, so they
+    # only mean anything for a Milliy Sertifikat paper.
+    is_certificate = attempt.template.kind == ExamKind.MILLIY_SERTIFIKAT.value
     by_subject, by_topic = _breakdown(items)
     return GradeResult(
         raw_points=_q(raw),
@@ -305,6 +316,8 @@ def summarize_attempt(attempt: Attempt) -> GradeResult:
         predicted_points=_q(predicted),
         verdict=verdict,
         pass_points=_q(pass_points),
+        certificate_level=th.certificate_level(raw) if is_certificate else None,
+        predicted_certificate_level=th.certificate_level(predicted) if is_certificate else None,
         by_subject=sorted(by_subject, key=lambda r: r.key),
         by_topic=sorted(by_topic, key=lambda r: r.key),
     )

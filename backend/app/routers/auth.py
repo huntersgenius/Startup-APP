@@ -3,11 +3,11 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import credits, schemas, security
+from .. import credits, ratelimit, schemas, security
 from ..config import get_settings
 from ..db import get_db
 from ..i18n import normalize_locale
@@ -21,9 +21,25 @@ settings = get_settings()
 # or grind OTPs. One live challenge per number at a time.
 RESEND_COOLDOWN_SECONDS = 30
 
+# Per-phone controls do not stop one caller cycling through many numbers,
+# which is what makes SMS pumping profitable. These cap that per IP.
+otp_request_limiter = ratelimit.RateLimiter(
+    settings.otp_requests_per_ip, settings.otp_requests_window_seconds
+)
+otp_verify_limiter = ratelimit.RateLimiter(
+    settings.otp_verifications_per_ip, settings.otp_verifications_window_seconds
+)
+
 
 @router.post("/request-otp", response_model=schemas.OtpRequestOut)
-def request_otp(payload: schemas.OtpRequest, db: Session = Depends(get_db)):
+def request_otp(
+    payload: schemas.OtpRequest, request: Request, db: Session = Depends(get_db)
+):
+    ratelimit.enforce(
+        otp_request_limiter,
+        ratelimit.client_ip(request, settings.trust_forwarded_for),
+        "too many code requests from this network — try again later",
+    )
     try:
         phone = security.normalize_phone(payload.phone)
     except security.PhoneFormatError as exc:
@@ -70,7 +86,16 @@ def request_otp(payload: schemas.OtpRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/verify-otp", response_model=schemas.TokenOut)
-def verify_otp(payload: schemas.OtpVerify, db: Session = Depends(get_db)):
+def verify_otp(
+    payload: schemas.OtpVerify, request: Request, db: Session = Depends(get_db)
+):
+    # Without this, the per-challenge attempt cap could be sidestepped by
+    # guessing one code each across very many numbers.
+    ratelimit.enforce(
+        otp_verify_limiter,
+        ratelimit.client_ip(request, settings.trust_forwarded_for),
+        "too many verification attempts from this network — try again later",
+    )
     try:
         phone = security.normalize_phone(payload.phone)
     except security.PhoneFormatError as exc:

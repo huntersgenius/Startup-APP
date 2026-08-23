@@ -42,6 +42,17 @@ def _database():
         db_path.unlink()
 
 
+@pytest.fixture(autouse=True)
+def _reset_rate_limiters():
+    """Every test shares one client IP, so the OTP limiter would otherwise
+    leak state between tests and trip partway through the suite."""
+    from app.routers import auth as auth_router
+
+    auth_router.otp_request_limiter.reset()
+    auth_router.otp_verify_limiter.reset()
+    yield
+
+
 @pytest.fixture()
 def client():
     with TestClient(app) as c:
